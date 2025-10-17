@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ChatGPT Voice Reader</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="popup-container">
+      <header class="popup-header">
+        <h1>🔊 ChatGPT Voice Reader</h1>
+        <p class="subtitle">Sélectionnez votre voix préférée</p>
+      </header>
+
+      <main class="popup-main">
+        <div class="voice-selection">
+          <label for="voice-select" class="voice-label">Voix disponible :</label>
+          <select id="voice-select" class="voice-select">
+            <option value="">Chargement des voix...</option>
+          </select>
+        </div>
+
+        <div class="voice-info" id="voice-info" style="display: none">
+          <div class="voice-details">
+            <span class="voice-name" id="voice-name"></span>
+            <span class="voice-lang" id="voice-lang"></span>
+          </div>
+        </div>
+
+        <div class="test-section">
+          <button id="test-voice" class="test-button" disabled>🎵 Tester la voix</button>
+          <div class="test-text">
+            <textarea id="test-text" placeholder="Tapez du texte pour tester la voix..." rows="3"></textarea>
+          </div>
+        </div>
+
+        <div class="status-section">
+          <div class="status-indicator" id="status-indicator">
+            <span class="status-dot"></span>
+            <span class="status-text">Prêt</span>
+          </div>
+        </div>
+      </main>
+
+      <footer class="popup-footer">
+        <div class="help-text">
+          <p>
+            💡 Les boutons "🔊 Lire" et "💾 Télécharger" apparaîtront automatiquement sous chaque réponse de ChatGPT.
+          </p>
+        </div>
+      </footer>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,324 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #333;
+  background: #f8f9fa;
+}
+
+/* Conteneur principal */
+.popup-container {
+  width: 380px;
+  min-height: 500px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+/* En-tête */
+.popup-header {
+  background: linear-gradient(135deg, #10a37f 0%, #0d8a6b 100%);
+  color: white;
+  padding: 20px;
+  text-align: center;
+}
+
+.popup-header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  font-size: 12px;
+  opacity: 0.9;
+  font-weight: 400;
+}
+
+/* Contenu principal */
+.popup-main {
+  padding: 20px;
+}
+
+/* Sélection de voix */
+.voice-selection {
+  margin-bottom: 20px;
+}
+
+.voice-label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 8px;
+  color: #555;
+}
+
+.voice-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid #e1e5e9;
+  border-radius: 8px;
+  background: white;
+  font-size: 14px;
+  color: #333;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.voice-select:focus {
+  outline: none;
+  border-color: #10a37f;
+  box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.1);
+}
+
+.voice-select:hover {
+  border-color: #10a37f;
+}
+
+/* Informations de voix */
+.voice-info {
+  background: #f8f9fa;
+  border: 1px solid #e1e5e9;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 12px;
+}
+
+.voice-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voice-name {
+  font-weight: 500;
+  color: #10a37f;
+}
+
+.voice-lang {
+  font-size: 12px;
+  color: #666;
+}
+
+/* Section de test */
+.test-section {
+  margin-bottom: 20px;
+}
+
+.test-button {
+  width: 100%;
+  background: #10a37f;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+  margin-bottom: 12px;
+}
+
+.test-button:hover:not(:disabled) {
+  background: #0d8a6b;
+  transform: translateY(-1px);
+}
+
+.test-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.test-button:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.test-text {
+  margin-top: 12px;
+}
+
+.test-text textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid #e1e5e9;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 80px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.test-text textarea:focus {
+  outline: none;
+  border-color: #10a37f;
+  box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.1);
+}
+
+.test-text textarea::placeholder {
+  color: #999;
+}
+
+/* Indicateur de statut */
+.status-section {
+  margin-bottom: 20px;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-indicator.info {
+  background: #e3f2fd;
+  color: #1976d2;
+  border: 1px solid #bbdefb;
+}
+
+.status-indicator.loading {
+  background: #fff3e0;
+  color: #f57c00;
+  border: 1px solid #ffcc02;
+}
+
+.status-indicator.success {
+  background: #e8f5e8;
+  color: #2e7d32;
+  border: 1px solid #c8e6c9;
+}
+
+.status-indicator.error {
+  background: #ffebee;
+  color: #c62828;
+  border: 1px solid #ffcdd2;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 2s infinite;
+}
+
+.status-indicator.loading .status-dot {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pied de page */
+.popup-footer {
+  background: #f8f9fa;
+  padding: 16px 20px;
+  border-top: 1px solid #e1e5e9;
+}
+
+.help-text {
+  font-size: 12px;
+  color: #666;
+  line-height: 1.4;
+}
+
+.help-text p {
+  margin: 0;
+}
+
+/* Styles pour les boutons dans le content script */
+.chatgpt-voice-reader-btn {
+  background: #10a37f;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  margin: 8px 0;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 0.2s, transform 0.1s;
+  font-weight: 500;
+}
+
+.chatgpt-voice-reader-btn:hover {
+  background: #0d8a6b;
+  transform: translateY(-1px);
+}
+
+.chatgpt-voice-reader-btn:active {
+  transform: translateY(0);
+}
+
+.chatgpt-voice-reader-btn:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.chatgpt-voice-reader-btn-group {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+
+/* Animations */
+.popup-container {
+  animation: slideIn 0.3s ease-out;
+}
+
+/* Amélioration de l'accessibilité */
+.voice-select:focus,
+.test-button:focus,
+.test-text textarea:focus {
+  outline: 2px solid #10a37f;
+  outline-offset: 2px;
+}
+
+/* Styles pour les optgroups */
+.voice-select optgroup {
+  font-weight: 600;
+  color: #10a37f;
+  background: #f8f9fa;
+}
+
+.voice-select option {
+  padding: 4px 8px;
+  background: white;
+  color: #333;
+}
+
+.voice-select option:hover {
+  background: #e8f5e8;
+}

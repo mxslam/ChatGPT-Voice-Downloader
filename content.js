@@ -12,12 +12,12 @@ let selectedVoice = 'ember';
 let tokenCache = { value: null, expiresAt: 0 };
 
 const ICON_DOWNLOAD = `
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg aria-hidden="true" class="icon-xs" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 
 const ICON_SPINNER = `
-  <svg aria-hidden="true" class="cvr-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg aria-hidden="true" class="icon-xs cvr-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </svg>`;
 
@@ -87,7 +87,15 @@ const getAccessToken = async () => {
 const getConversationId = () => {
   const match = location.pathname.match(/\/u?c\/([a-f0-9-]+)/i);
   if (match) return match[1];
-  return document.querySelector('[data-conversation-id]')?.getAttribute('data-conversation-id') || null;
+  const el = document.querySelector(
+    '[data-conversation-id], [data-chatgpt-selection-conversation-id], [data-chatgpt-conversation-selection-target]'
+  );
+  return (
+    el?.getAttribute('data-conversation-id') ||
+    el?.getAttribute('data-chatgpt-selection-conversation-id') ||
+    el?.getAttribute('data-chatgpt-conversation-selection-target') ||
+    null
+  );
 };
 
 const getDeviceId = () => {
@@ -141,6 +149,21 @@ const findAssistantTurns = () => {
     if (el.id) turns.set(el, { messageId: el.id, complete: el.hasAttribute('data-message-complete') });
   });
 
+  document.querySelectorAll('[data-chatgpt-assistant-response]').forEach((el) => {
+    const container = el.parentElement;
+    if (!container || turns.has(container)) return;
+    const messageId =
+      el.querySelector('[data-response-body]')?.getAttribute('data-response-body') ||
+      el.querySelector('[data-chatgpt-selection-message-id]')?.getAttribute('data-chatgpt-selection-message-id') ||
+      (el.getAttribute('data-chatgpt-search-message-ids') || '').trim().split(/\s+/).pop();
+    const state = el.closest('[data-talvt-turn-state]')?.getAttribute('data-talvt-turn-state');
+    turns.set(container, {
+      messageId,
+      conversationId: el.querySelector('[data-chatgpt-selection-conversation-id]')?.getAttribute('data-chatgpt-selection-conversation-id'),
+      complete: state ? state === 'complete' : true,
+    });
+  });
+
   document.querySelectorAll('[data-message-author-role="assistant"][data-message-id]').forEach((el) => {
     const container =
       el.closest('article') || el.closest('[data-testid^="conversation-turn"]') || el.parentElement || el;
@@ -154,6 +177,7 @@ const findAssistantTurns = () => {
 
 const findActionsBar = (turnEl) =>
   turnEl.querySelector('[data-assistant-message-actions], [data-message-actions]') ||
+  turnEl.querySelector('.turn-action-controls button')?.parentElement ||
   turnEl.querySelector('[data-testid="copy-turn-action-button"]')?.parentElement ||
   null;
 
@@ -204,7 +228,7 @@ const injectButton = (turnEl, info) => {
   const actionsBar = findActionsBar(turnEl);
 
   if (actionsBar) {
-    const reference = actionsBar.querySelector('button');
+    const reference = actionsBar.querySelector('button[aria-pressed]') || actionsBar.querySelector('button');
     const btn = createButton(reference, getMessageId);
     if (reference) reference.insertAdjacentElement('afterend', btn);
     else actionsBar.appendChild(btn);
@@ -243,7 +267,7 @@ const start = () => {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['data-message-complete'],
+    attributeFilter: ['data-message-complete', 'data-talvt-turn-state'],
   });
   setInterval(scanAndInject, 2000);
 };

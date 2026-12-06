@@ -148,6 +148,7 @@ function selectVoice(voice) {
   try {
     selectedVoice = voice;
     localStorage.setItem('chatgpt-voice-reader-voice', JSON.stringify(voice));
+    chrome.storage?.local?.set({ voice: voice.name });
     updateVoiceInfo(voice);
     notifyContentScript(voice);
     console.log('Voix ChatGPT sélectionnée:', voice.name);

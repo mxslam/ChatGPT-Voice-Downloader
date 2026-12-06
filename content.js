@@ -1,236 +1,259 @@
-/**
- * ChatGPT Voice Reader — content.js
- * - Récupère l'accessToken via /api/auth/session (cookies inclus)
- * - Appelle /backend-api/synthesize avec Authorization: Bearer <token> + credentials: 'include'
- * - Injecte un bouton "Download voice" sous chaque message assistant et télécharge en .aac
- */
+const STRINGS = {
+  'button.download': 'Download voice',
+  'toast.error': 'Download failed',
+};
+
+const t = (key) => STRINGS[key] || key;
+
+const VOICE_STORAGE_KEY = 'chatgpt-voice-reader-voice';
+const BUTTON_ATTR = 'data-cvr-btn';
 
 let selectedVoice = 'ember';
+let tokenCache = { value: null, expiresAt: 0 };
 
-// Cache token
-let _token = null;
-let _tokenExp = 0;
+const ICON_DOWNLOAD = `
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
 
-// ===== Boot =====
+const ICON_SPINNER = `
+  <svg aria-hidden="true" class="cvr-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </svg>`;
+
+const restoreVoice = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VOICE_STORAGE_KEY) || 'null');
+    if (saved?.name) selectedVoice = saved.name;
+  } catch {}
+  chrome.storage?.local?.get?.('voice', (data) => {
+    if (data?.voice) selectedVoice = data.voice;
+  });
+};
+
+const injectStyles = () => {
+  if (document.getElementById('cvr-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'cvr-styles';
+  style.textContent = `
+    .cvr-toolbar{display:flex;align-items:center;gap:8px;margin:8px 0}
+    .cvr-btn{display:inline-flex;align-items:center;justify-content:center;color:inherit;cursor:pointer;
+      transition:transform 420ms cubic-bezier(.34,1.56,.64,1),background-color 260ms cubic-bezier(.22,1,.36,1)}
+    .cvr-btn.cvr-fallback{width:32px;height:32px;border-radius:999px;border:0;background:transparent}
+    .cvr-btn.cvr-fallback:hover{background:rgba(127,127,127,.15)}
+    .cvr-btn:active{transform:scale(.88)}
+    .cvr-btn[data-busy="1"]{pointer-events:none;opacity:.7}
+    .cvr-spin{animation:cvr-rotate 900ms cubic-bezier(.45,.05,.55,.95) infinite}
+    @keyframes cvr-rotate{to{transform:rotate(360deg)}}
+    .cvr-toast{position:fixed;left:50%;bottom:96px;z-index:2147483647;display:flex;align-items:center;gap:8px;
+      padding:10px 16px;border-radius:999px;background:#202123;color:#fff;font:500 13px/1.3 system-ui,sans-serif;
+      box-shadow:0 8px 28px rgba(0,0,0,.25);opacity:0;transform:translate(-50%,16px) scale(.96);
+      transition:opacity 360ms cubic-bezier(.22,1,.36,1),transform 520ms cubic-bezier(.34,1.56,.64,1)}
+    .cvr-toast[data-visible="1"]{opacity:1;transform:translate(-50%,0) scale(1)}
+  `;
+  document.head.appendChild(style);
+};
+
+const showToast = (message) => {
+  const toast = document.createElement('div');
+  toast.className = 'cvr-toast';
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  requestAnimationFrame(() => requestAnimationFrame(() => (toast.dataset.visible = '1')));
+  setTimeout(() => {
+    toast.dataset.visible = '0';
+    setTimeout(() => toast.remove(), 600);
+  }, 3500);
+};
+
+const getAccessToken = async () => {
+  const now = Date.now();
+  if (tokenCache.value && now < tokenCache.expiresAt) return tokenCache.value;
+
+  const res = await fetch(`${location.origin}/api/auth/session`, { credentials: 'include' });
+  if (!res.ok) throw new Error(`session HTTP ${res.status}`);
+
+  const data = await res.json();
+  if (!data?.accessToken) throw new Error('accessToken missing');
+
+  tokenCache = {
+    value: data.accessToken,
+    expiresAt: data.expires ? Date.parse(data.expires) - 60_000 : now + 5 * 60_000,
+  };
+  return tokenCache.value;
+};
+
+const getConversationId = () => {
+  const match = location.pathname.match(/\/u?c\/([a-f0-9-]+)/i);
+  if (match) return match[1];
+  return document.querySelector('[data-conversation-id]')?.getAttribute('data-conversation-id') || null;
+};
+
+const getDeviceId = () => {
+  try {
+    const fromStorage = localStorage.getItem('oai-device-id') || localStorage.getItem('OAI-Device-Id');
+    if (fromStorage) return fromStorage.replace(/^"|"$/g, '');
+  } catch {}
+  return document.cookie.match(/(?:^|;\s*)oai-did=([^;]+)/)?.[1] || null;
+};
+
+const fetchAudioBlob = async (conversationId, messageId, voice) => {
+  const token = await getAccessToken();
+  const params = new URLSearchParams({
+    message_id: messageId,
+    conversation_id: conversationId || '',
+    voice: voice || 'ember',
+    format: 'aac',
+  });
+
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'audio/aac, */*' };
+  const deviceId = getDeviceId();
+  if (deviceId) headers['OAI-Device-Id'] = deviceId;
+
+  const res = await fetch(`${location.origin}/backend-api/synthesize?${params}`, {
+    credentials: 'include',
+    headers,
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`synthesize HTTP ${res.status}`);
+
+  const blob = await res.blob();
+  if (!blob?.size) throw new Error('empty audio');
+  return blob;
+};
+
+const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+};
+
+const findAssistantTurns = () => {
+  const turns = new Map();
+
+  document.querySelectorAll('li[data-message-role="assistant"]').forEach((el) => {
+    if (el.id) turns.set(el, { messageId: el.id, complete: el.hasAttribute('data-message-complete') });
+  });
+
+  document.querySelectorAll('[data-message-author-role="assistant"][data-message-id]').forEach((el) => {
+    const container =
+      el.closest('article') || el.closest('[data-testid^="conversation-turn"]') || el.parentElement || el;
+    if (!turns.has(container)) {
+      turns.set(container, { messageId: el.getAttribute('data-message-id'), complete: true });
+    }
+  });
+
+  return turns;
+};
+
+const findActionsBar = (turnEl) =>
+  turnEl.querySelector('[data-assistant-message-actions], [data-message-actions]') ||
+  turnEl.querySelector('[data-testid="copy-turn-action-button"]')?.parentElement ||
+  null;
+
+const createButton = (referenceButton, getMessageId) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.setAttribute(BUTTON_ATTR, '1');
+  btn.setAttribute('aria-label', t('button.download'));
+  btn.title = t('button.download');
+
+  if (referenceButton) {
+    btn.className = `${referenceButton.className} cvr-btn`;
+    ['data-icon-only', 'data-icon-position', 'data-icon-shape', 'data-radius', 'data-size', 'data-variant']
+      .filter((name) => referenceButton.hasAttribute(name))
+      .forEach((name) => btn.setAttribute(name, referenceButton.getAttribute(name)));
+  } else {
+    btn.className = 'cvr-btn cvr-fallback';
+  }
+  btn.innerHTML = ICON_DOWNLOAD;
+
+  btn.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (btn.dataset.busy === '1') return;
+
+    btn.dataset.busy = '1';
+    btn.innerHTML = ICON_SPINNER;
+    try {
+      const blob = await fetchAudioBlob(getConversationId(), getMessageId(), selectedVoice);
+      saveBlob(blob, `chatgpt-${selectedVoice}-${Date.now()}.aac`);
+    } catch (err) {
+      console.error('[CVR]', err);
+      showToast(`${t('toast.error')} (${err.message})`);
+    } finally {
+      btn.dataset.busy = '0';
+      btn.innerHTML = ICON_DOWNLOAD;
+    }
+  });
+
+  return btn;
+};
+
+const injectButton = (turnEl, info) => {
+  if (!info.complete || !info.messageId) return;
+  if (turnEl.querySelector(`[${BUTTON_ATTR}]`)) return;
+
+  const getMessageId = () => turnEl.id || info.messageId;
+  const actionsBar = findActionsBar(turnEl);
+
+  if (actionsBar) {
+    const reference = actionsBar.querySelector('button');
+    const btn = createButton(reference, getMessageId);
+    if (reference) reference.insertAdjacentElement('afterend', btn);
+    else actionsBar.appendChild(btn);
+    return;
+  }
+
+  const anchor = turnEl.querySelector('.markdown, .prose');
+  if (!anchor) return;
+  const toolbar = document.createElement('div');
+  toolbar.className = 'cvr-toolbar';
+  toolbar.appendChild(createButton(null, getMessageId));
+  anchor.insertAdjacentElement('afterend', toolbar);
+};
+
+const scanAndInject = () => {
+  findAssistantTurns().forEach((info, turnEl) => injectButton(turnEl, info));
+};
+
+const scheduleScan = (() => {
+  let pending = false;
+  return () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      scanAndInject();
+    });
+  };
+})();
+
+const start = () => {
+  restoreVoice();
+  injectStyles();
+  scanAndInject();
+  new MutationObserver(scheduleScan).observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-message-complete'],
+  });
+  setInterval(scanAndInject, 2000);
+};
+
+chrome.runtime?.onMessage?.addListener?.((req) => {
+  if (req.action === 'voiceUpdated' && req.voice) selectedVoice = req.voice;
+});
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', start);
 } else {
   start();
-}
-
-function start() {
-  restoreVoice();
-  injectStyles();
-  scanAndInject();
-  observeTurns();
-  setInterval(scanAndInject, 1500);
-}
-
-// ===== Voice =====
-function restoreVoice() {
-  try {
-    const saved = localStorage.getItem('chatgpt-voice-reader-voice');
-    if (saved) {
-      const v = JSON.parse(saved);
-      if (v && v.name) selectedVoice = v.name;
-    }
-  } catch {}
-}
-
-chrome.runtime?.onMessage?.addListener?.((req) => {
-  if (req.action === 'voiceUpdated' && req.voice) {
-    selectedVoice = req.voice;
-  }
-});
-
-// ===== Styles =====
-function injectStyles() {
-  const css = `
-    .cvr-toolbar{display:flex;align-items:center;gap:8px;margin:8px 0}
-    .cvr-btn{display:inline-flex;align-items:center;justify-content:center;
-      width:30px;height:30px;border-radius:8px;border:0;background:transparent;cursor:pointer}
-    .cvr-btn:hover{background:rgba(0,0,0,0.06)}
-    .cvr-btn svg{width:24px;height:24px}
-  `;
-  const style = document.createElement('style');
-  style.textContent = css;
-  document.head.appendChild(style);
-}
-
-// ===== Token =====
-async function getAccessToken() {
-  const now = Date.now();
-  if (_token && now < _tokenExp) return _token;
-
-  const res = await fetch(`${location.origin}/api/auth/session`, {
-    method: 'GET',
-    credentials: 'include',
-  });
-  if (!res.ok) throw new Error(`session HTTP ${res.status}`);
-
-  const data = await res.json();
-  const token = data?.accessToken;
-  const expMs = data?.expires ? Date.parse(data.expires) - 60_000 : now + 5 * 60_000;
-  if (!token) throw new Error('accessToken absent');
-
-  _token = token;
-  _tokenExp = expMs;
-  return _token;
-}
-
-// ===== Assistant turn detection =====
-function findAssistantTurns(root = document) {
-  const nodes = [];
-  root.querySelectorAll('[data-message-author-role="assistant"]').forEach((n) => {
-    const withId = n.closest('[data-message-id]') || n.querySelector('[data-message-id]') || n;
-    nodes.push(withId);
-  });
-  root.querySelectorAll('[data-message-id]').forEach((n) => {
-    const role = n.getAttribute('data-message-author-role');
-    if (!role || role === 'assistant') nodes.push(n);
-  });
-  return Array.from(new Set(nodes));
-}
-
-function getMessageId(turnEl) {
-  return (
-    turnEl.getAttribute('data-message-id') ||
-    turnEl.querySelector('[data-message-id]')?.getAttribute('data-message-id') ||
-    cryptoUUID()
-  );
-}
-
-function getConversationId() {
-  const m = location.pathname.match(/\/c\/([a-f0-9-]+)/i);
-  return m ? m[1] : null;
-}
-
-function cryptoUUID() {
-  return (
-    crypto?.randomUUID?.() ||
-    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-      const r = (crypto.getRandomValues(new Uint8Array(1))[0] & 15) | 0;
-      const v = c === 'x' ? r : (r & 0x3) | 0x8;
-      return v.toString(16);
-    })
-  );
-}
-
-// ===== Synthesis URL + fetch =====
-function buildTtsUrl(conversationId, messageId, voice) {
-  const qp = new URLSearchParams({
-    message_id: messageId,
-    conversation_id: conversationId || 'temp',
-    voice: voice || 'ember',
-  });
-  return `${location.origin}/backend-api/synthesize?${qp.toString()}`;
-}
-
-function getHeaderIfAvailable(name) {
-  if (name === 'OAI-Device-Id') {
-    try {
-      const ls = localStorage.getItem('oai-device-id') || localStorage.getItem('OAI-Device-Id');
-      if (ls) return ls;
-    } catch {}
-  }
-  if (name === 'OAI-Client-Version') {
-    const meta = document.querySelector('meta[name="oai-client-version"]');
-    if (meta?.content) return meta.content;
-  }
-  return null;
-}
-
-async function fetchAudioBlob(conversationId, messageId, voice) {
-  const token = await getAccessToken();
-  const url = buildTtsUrl(conversationId, messageId, voice);
-
-  const extraHeaders = {};
-  const devId = getHeaderIfAvailable('OAI-Device-Id');
-  const cliVer = getHeaderIfAvailable('OAI-Client-Version');
-  if (devId) extraHeaders['OAI-Device-Id'] = devId;
-  if (cliVer) extraHeaders['OAI-Client-Version'] = cliVer;
-
-  const res = await fetch(url, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'audio/aac, */*',
-      ...extraHeaders,
-    },
-    cache: 'no-store',
-  });
-
-  if (!res.ok) throw new Error(`synthesize HTTP ${res.status}`);
-  const blob = await res.blob();
-  if (!blob || !blob.size) throw new Error('audio vide');
-  return blob;
-}
-
-// ===== Inject button =====
-function scanAndInject(root = document) {
-  const turns = findAssistantTurns(root);
-  for (const turn of turns) injectButtonForTurn(turn);
-}
-
-function observeTurns() {
-  const obs = new MutationObserver((muts) => {
-    for (const mut of muts) {
-      for (const node of mut.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        scanAndInject(node);
-      }
-    }
-  });
-  obs.observe(document.body, { childList: true, subtree: true });
-}
-
-function injectButtonForTurn(turnEl) {
-  if (!turnEl || turnEl.dataset.cvrInjected === '1') return;
-
-  const anchor = turnEl.querySelector('.markdown, .prose') || turnEl;
-
-  const toolbar = document.createElement('div');
-  toolbar.className = 'cvr-toolbar';
-  toolbar.dataset.cvrToolbar = '1';
-
-  const btn = document.createElement('button');
-  btn.className = 'cvr-btn';
-  btn.title = 'Download voice';
-  btn.setAttribute('aria-label', 'Download voice');
-  btn.innerHTML = `
-    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"
-      d="M19.71 13.29a1 1 0 0 0-1.42 0L13 18.59V3a1 1 0 0 0-2 0v15.59l-5.29-5.3a1 1 0 0 0-1.42 1.42l7 7a1 1 0 0 0 1.42 0l7-7a1 1 0 0 0 0-1.42Z"/></svg>
-  `;
-
-  btn.addEventListener('click', async (e) => {
-    e.preventDefault();
-    try {
-      const msgId = getMessageId(turnEl);
-      const convId = getConversationId();
-      const blob = await fetchAudioBlob(convId, msgId, selectedVoice);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `chatgpt-${selectedVoice}-${Date.now()}.aac`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('[CVR] download error:', err);
-      alert('Téléchargement impossible: ' + err.message);
-    }
-  });
-
-  toolbar.appendChild(btn);
-
-  if (anchor.nextSibling) {
-    anchor.parentNode.insertBefore(toolbar, anchor.nextSibling);
-  } else {
-    anchor.appendChild(toolbar);
-  }
-
-  turnEl.dataset.cvrInjected = '1';
 }

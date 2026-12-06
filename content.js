@@ -150,16 +150,23 @@ const findAssistantTurns = () => {
   });
 
   document.querySelectorAll('[data-chatgpt-assistant-response]').forEach((el) => {
-    const container = el.parentElement;
-    if (!container || turns.has(container)) return;
+    const turn = el.closest('[data-talvt-turn-state]') || el.parentElement?.parentElement;
+    if (!turn) return;
+    if (turns.get(turn)?.final && !el.hasAttribute('data-final-response')) return;
+
     const messageId =
       el.querySelector('[data-response-body]')?.getAttribute('data-response-body') ||
       el.querySelector('[data-chatgpt-selection-message-id]')?.getAttribute('data-chatgpt-selection-message-id') ||
       (el.getAttribute('data-chatgpt-search-message-ids') || '').trim().split(/\s+/).pop();
-    const state = el.closest('[data-talvt-turn-state]')?.getAttribute('data-talvt-turn-state');
-    turns.set(container, {
+    const bar = [...turn.querySelectorAll('.turn-action-controls')]
+      .filter((node) => !node.closest('[data-accepted-prompt-id], [data-user-message-bubble]'))
+      .pop();
+    const state = turn.getAttribute('data-talvt-turn-state');
+
+    turns.set(turn, {
       messageId,
-      conversationId: el.querySelector('[data-chatgpt-selection-conversation-id]')?.getAttribute('data-chatgpt-selection-conversation-id'),
+      final: el.hasAttribute('data-final-response'),
+      actionsBar: bar?.querySelector('button')?.parentElement || null,
       complete: state ? state === 'complete' : true,
     });
   });
@@ -177,7 +184,6 @@ const findAssistantTurns = () => {
 
 const findActionsBar = (turnEl) =>
   turnEl.querySelector('[data-assistant-message-actions], [data-message-actions]') ||
-  turnEl.querySelector('.turn-action-controls button')?.parentElement ||
   turnEl.querySelector('[data-testid="copy-turn-action-button"]')?.parentElement ||
   null;
 
@@ -225,7 +231,7 @@ const injectButton = (turnEl, info) => {
   if (turnEl.querySelector(`[${BUTTON_ATTR}]`)) return;
 
   const getMessageId = () => turnEl.id || info.messageId;
-  const actionsBar = findActionsBar(turnEl);
+  const actionsBar = info.actionsBar || findActionsBar(turnEl);
 
   if (actionsBar) {
     const reference = actionsBar.querySelector('button[aria-pressed]') || actionsBar.querySelector('button');

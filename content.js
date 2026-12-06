@@ -244,7 +244,13 @@ const injectButton = (turnEl, info) => {
 };
 
 const scanAndInject = () => {
-  findAssistantTurns().forEach((info, turnEl) => injectButton(turnEl, info));
+  findAssistantTurns().forEach((info, turnEl) => {
+    try {
+      injectButton(turnEl, info);
+    } catch (err) {
+      console.error('[CVR] inject', err);
+    }
+  });
 };
 
 const scheduleScan = (() => {
@@ -260,6 +266,7 @@ const scheduleScan = (() => {
 })();
 
 const start = () => {
+  document.documentElement.setAttribute('data-cvr-version', chrome.runtime?.getManifest?.()?.version || 'unknown');
   restoreVoice();
   injectStyles();
   scanAndInject();
